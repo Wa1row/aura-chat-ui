@@ -93,6 +93,9 @@ APK появится в `app/build/outputs/apk/debug/app-debug.apk`.
 
 Есть идея или нашёл баг — пиши в Telegram [@zoidux](https://t.me/zoidux).
 
+Это всеголишь прототип и демо сборка, не имеющая в себе api ключ для работы какого либо ai
+
+
 ---
 
 <div align="center">
