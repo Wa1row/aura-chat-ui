@@ -121,8 +121,8 @@ fun AuraApp(vm: ChatViewModel = viewModel()) {
             SettingsSheet(
                 themeMode = vm.themeMode,
                 dynamicColor = vm.dynamicColor,
-                onThemeMode = vm::setThemeMode,
-                onDynamicColor = vm::setDynamicColor,
+                onThemeMode = vm::updateThemeMode,
+                onDynamicColor = vm::updateDynamicColor,
                 onDismiss = { showSettings = false },
             )
         }

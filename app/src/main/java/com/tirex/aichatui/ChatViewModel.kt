@@ -62,11 +62,11 @@ class ChatViewModel : ViewModel() {
         model = value
     }
 
-    fun setThemeMode(value: ThemeMode) {
+    fun updateThemeMode(value: ThemeMode) {
         themeMode = value
     }
 
-    fun setDynamicColor(enabled: Boolean) {
+    fun updateDynamicColor(enabled: Boolean) {
         dynamicColor = enabled
     }
 
