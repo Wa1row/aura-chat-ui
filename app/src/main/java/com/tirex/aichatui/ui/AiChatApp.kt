@@ -50,6 +50,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -71,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,9 +86,10 @@ import com.tirex.aichatui.model.AccentPalette
 import com.tirex.aichatui.model.AiModel
 import com.tirex.aichatui.model.BubbleStyle
 import com.tirex.aichatui.model.Chat
+import com.tirex.aichatui.model.Provider
 import com.tirex.aichatui.model.TextSizeOption
 import com.tirex.aichatui.model.ThemeMode
-import com.tirex.aichatui.model.aiModels
+import com.tirex.aichatui.model.modelsFor
 import com.tirex.aichatui.ui.theme.AuraTheme
 import com.tirex.aichatui.ui.theme.seedColor
 import kotlinx.coroutines.launch
@@ -137,9 +140,14 @@ fun AuraApp(vm: ChatViewModel = viewModel()) {
         if (showModels) {
             ModelsSheet(
                 current = vm.model,
+                hasKey = vm::hasKeyFor,
                 onSelect = {
                     vm.selectModel(it)
                     showModels = false
+                },
+                onOpenSettings = {
+                    showModels = false
+                    showSettings = true
                 },
                 onDismiss = { showModels = false },
             )
@@ -153,14 +161,18 @@ fun AuraApp(vm: ChatViewModel = viewModel()) {
                 textSizeOption = vm.textSizeOption,
                 bubbleStyle = vm.bubbleStyle,
                 showTimestamps = vm.showTimestamps,
-                apiKey = vm.apiKey,
+                geminiKey = vm.apiKey,
+                openAiKey = vm.openAiKey,
+                claudeKey = vm.claudeKey,
                 onThemeMode = vm::updateThemeMode,
                 onDynamicColor = vm::updateDynamicColor,
                 onAccentPalette = vm::updateAccentPalette,
                 onTextSizeOption = vm::updateTextSizeOption,
                 onBubbleStyle = vm::updateBubbleStyle,
                 onShowTimestamps = vm::updateShowTimestamps,
-                onSaveApiKey = vm::updateApiKey,
+                onSaveGeminiKey = vm::updateApiKey,
+                onSaveOpenAiKey = vm::updateOpenAiKey,
+                onSaveClaudeKey = vm::updateClaudeKey,
                 onDismiss = { showSettings = false },
             )
         }
@@ -177,6 +189,7 @@ private fun HistoryDrawer(
     onClearHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     ModalDrawerSheet(
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
@@ -327,8 +340,17 @@ private fun HistoryDrawer(
                 shape = RoundedCornerShape(20.dp),
                 icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                 label = { Text("Настройки") },
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
+            TextButton(
+                onClick = { openUrl(context, CREATOR_TELEGRAM_URL) },
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+            ) {
+                Text(
+                    text = "Создатель: $CREATOR_TELEGRAM_HANDLE",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
     if (confirmClear) {
@@ -359,7 +381,9 @@ private fun HistoryDrawer(
 @Composable
 private fun ModelsSheet(
     current: AiModel,
+    hasKey: (Provider) -> Boolean,
     onSelect: (AiModel) -> Unit,
+    onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -370,6 +394,7 @@ private fun ModelsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
         ) {
@@ -380,75 +405,122 @@ private fun ModelsSheet(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Модели Google Gemini. API-ключ указывается в настройках.",
+                text = "Aura Free работает без ключа. Для Gemini, ChatGPT и Claude вставь свой API-ключ в настройках.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(14.dp))
-            aiModels.forEach { item ->
-                val selected = item.id == current.id
-                Surface(
-                    onClick = { onSelect(item) },
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
+            Provider.entries.forEach { provider ->
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = provider.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = provider.hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    when {
+                        provider == Provider.FREE -> StatusChip(
+                            text = "без ключа",
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        hasKey(provider) -> StatusChip(
+                            text = "ключ сохранён",
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        else -> TextButton(onClick = onOpenSettings) {
+                            Text("Указать ключ")
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                modelsFor(provider).forEach { item ->
+                    val selected = item.id == current.id
+                    Surface(
+                        onClick = { onSelect(item) },
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 5.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(item.name, style = MaterialTheme.typography.titleMedium)
-                                if (item.badge != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    ) {
-                                        Text(
-                                            text = item.badge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(item.name, style = MaterialTheme.typography.titleMedium)
+                                    if (item.badge != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        ) {
+                                            Text(
+                                                text = item.badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
+                                Text(
+                                    text = item.tagline,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            Text(
-                                text = item.tagline,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            RadioButton(selected = selected, onClick = { onSelect(item) })
                         }
-                        RadioButton(selected = selected, onClick = { onSelect(item) })
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, container: Color, content: Color) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = container,
+        contentColor = content,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -461,27 +533,23 @@ private fun SettingsSheet(
     textSizeOption: TextSizeOption,
     bubbleStyle: BubbleStyle,
     showTimestamps: Boolean,
-    apiKey: String,
+    geminiKey: String,
+    openAiKey: String,
+    claudeKey: String,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onAccentPalette: (AccentPalette) -> Unit,
     onTextSizeOption: (TextSizeOption) -> Unit,
     onBubbleStyle: (BubbleStyle) -> Unit,
     onShowTimestamps: (Boolean) -> Unit,
-    onSaveApiKey: (String) -> Unit,
+    onSaveGeminiKey: (String) -> Unit,
+    onSaveOpenAiKey: (String) -> Unit,
+    onSaveClaudeKey: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val paletteEnabled = !(dynamicSupported && dynamicColor)
-    var keyDraft by remember(apiKey) { mutableStateOf(apiKey) }
-    var keyVisible by remember { mutableStateOf(false) }
-    val saveKey = {
-        val trimmed = keyDraft.trim()
-        if (trimmed.isNotEmpty()) {
-            onSaveApiKey(trimmed)
-            keyVisible = false
-        }
-    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -676,7 +744,46 @@ private fun SettingsSheet(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "GEMINI API",
+                text = "API-КЛЮЧИ",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Aura Free работает без ключа. Для Gemini, ChatGPT и Claude вставь свой ключ — он хранится только на этом устройстве.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            ApiKeyBlock(
+                title = Provider.GEMINI.keyTitle,
+                placeholder = Provider.GEMINI.keyPlaceholder,
+                site = Provider.GEMINI.keySite,
+                url = Provider.GEMINI.keyUrl,
+                savedKey = geminiKey,
+                onSave = onSaveGeminiKey,
+            )
+            Spacer(Modifier.height(10.dp))
+            ApiKeyBlock(
+                title = Provider.OPENAI.keyTitle,
+                placeholder = Provider.OPENAI.keyPlaceholder,
+                site = Provider.OPENAI.keySite,
+                url = Provider.OPENAI.keyUrl,
+                savedKey = openAiKey,
+                onSave = onSaveOpenAiKey,
+            )
+            Spacer(Modifier.height(10.dp))
+            ApiKeyBlock(
+                title = Provider.CLAUDE.keyTitle,
+                placeholder = Provider.CLAUDE.keyPlaceholder,
+                site = Provider.CLAUDE.keySite,
+                url = Provider.CLAUDE.keyUrl,
+                savedKey = claudeKey,
+                onSave = onSaveClaudeKey,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "О ПРОЕКТЕ",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -688,82 +795,140 @@ private fun SettingsSheet(
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
-                        value = keyDraft,
-                        onValueChange = { keyDraft = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("API-ключ Gemini") },
-                        placeholder = { Text("AIza…") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        visualTransformation = if (keyVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { saveKey() }),
-                        trailingIcon = {
-                            IconButton(onClick = { keyVisible = !keyVisible }) {
-                                Icon(
-                                    imageVector = if (keyVisible) {
-                                        Icons.Rounded.VisibilityOff
-                                    } else {
-                                        Icons.Rounded.Visibility
-                                    },
-                                    contentDescription = if (keyVisible) "Скрыть ключ" else "Показать ключ",
-                                )
-                            }
-                        },
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { saveKey() },
-                            enabled = keyDraft.isNotBlank() && keyDraft.trim() != apiKey,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Text("Сохранить")
-                        }
-                        TextButton(
-                            onClick = {
-                                keyVisible = false
-                                keyDraft = ""
-                                onSaveApiKey("")
-                            },
-                            enabled = apiKey.isNotBlank() || keyDraft.isNotBlank(),
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Text("Удалить")
-                        }
-                    }
+                    Text("Aura — AI Chat UI", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = when {
-                            apiKey.isNotBlank() && keyDraft.trim() == apiKey ->
-                                "Ключ сохранён. Можно общаться в чате."
-                            apiKey.isNotBlank() ->
-                                "Введён новый ключ — нажми «Сохранить»."
-                            else ->
-                                "Вставь ключ из Google AI Studio (aistudio.google.com/apikey). Он хранится только на этом устройстве."
-                        },
+                        text = "Проект $PROJECT_NAME · создатель $CREATOR_TELEGRAM_HANDLE",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { openUrl(context, CREATOR_TELEGRAM_URL) },
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text("Telegram $CREATOR_TELEGRAM_HANDLE")
+                        }
+                        OutlinedButton(
+                            onClick = { openUrl(context, PROJECT_GITHUB_URL) },
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text("GitHub")
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Aura • версия 1.2.0 • Gemini API",
+                text = "Aura • версия 1.3.0 • создатель $CREATOR_TELEGRAM_HANDLE",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun ApiKeyBlock(
+    title: String,
+    placeholder: String,
+    site: String,
+    url: String,
+    savedKey: String,
+    onSave: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var draft by remember(savedKey) { mutableStateOf(savedKey) }
+    var visible by remember { mutableStateOf(false) }
+    val save = {
+        val trimmed = draft.trim()
+        if (trimmed.isNotEmpty()) {
+            onSave(trimmed)
+            visible = false
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(placeholder) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                visualTransformation = if (visible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                trailingIcon = {
+                    IconButton(onClick = { visible = !visible }) {
+                        Icon(
+                            imageVector = if (visible) {
+                                Icons.Rounded.VisibilityOff
+                            } else {
+                                Icons.Rounded.Visibility
+                            },
+                            contentDescription = if (visible) "Скрыть ключ" else "Показать ключ",
+                        )
+                    }
+                },
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { save() },
+                    enabled = draft.isNotBlank() && draft.trim() != savedKey,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Сохранить")
+                }
+                TextButton(
+                    onClick = {
+                        visible = false
+                        draft = ""
+                        onSave("")
+                    },
+                    enabled = savedKey.isNotBlank() || draft.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Удалить")
+                }
+            }
+            Text(
+                text = when {
+                    savedKey.isNotBlank() && draft.trim() == savedKey ->
+                        "Ключ сохранён. Можно общаться в чате."
+                    savedKey.isNotBlank() ->
+                        "Введён новый ключ — нажми «Сохранить»."
+                    else ->
+                        "Ключ из $site. Хранится только на этом устройстве."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { openUrl(context, url) },
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text("Получить ключ ↗", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

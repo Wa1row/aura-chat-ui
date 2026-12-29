@@ -10,11 +10,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-sealed interface GeminiResult {
-    data class Success(val text: String) : GeminiResult
-    data class Error(val message: String) : GeminiResult
-}
-
 object GeminiClient {
 
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -23,16 +18,11 @@ object GeminiClient {
     private const val ERROR_DETAIL_LIMIT = 300
     private const val TEMPERATURE = 0.8
 
-    private const val SYSTEM_PROMPT =
-        "Ты Aura — умный и дружелюбный AI-ассистент в мобильном приложении. " +
-            "Отвечай на языке пользователя. Будь конкретным: примеры кода оформляй " +
-            "в markdown-блоках с указанием языка."
-
     suspend fun generateContent(
         apiKey: String,
         model: String,
         messages: List<Message>,
-    ): GeminiResult = withContext(Dispatchers.IO) {
+    ): AiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = buildRequestBody(messages).toString().toByteArray(Charsets.UTF_8)
             val connection = (URL(BASE_URL + model + ":generateContent").openConnection() as HttpURLConnection).apply {
@@ -49,20 +39,20 @@ object GeminiClient {
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
-                    return@withContext GeminiResult.Error(errorMessage(code, response))
+                    return@withContext AiResult.Error(errorMessage(code, response))
                 }
                 val text = extractText(response)
                 if (text.isNullOrBlank()) {
-                    return@withContext GeminiResult.Error(noTextMessage(response))
+                    return@withContext AiResult.Error(noTextMessage(response))
                 }
-                GeminiResult.Success(text.trim())
+                AiResult.Success(text.trim())
             } finally {
                 connection.disconnect()
             }
         } catch (e: IOException) {
-            GeminiResult.Error("нет соединения: ${e.localizedMessage ?: "сеть недоступна"}")
+            AiResult.Error("нет соединения: ${e.localizedMessage ?: "сеть недоступна"}")
         } catch (e: Exception) {
-            GeminiResult.Error(e.localizedMessage ?: "неизвестная ошибка")
+            AiResult.Error(e.localizedMessage ?: "неизвестная ошибка")
         }
     }
 

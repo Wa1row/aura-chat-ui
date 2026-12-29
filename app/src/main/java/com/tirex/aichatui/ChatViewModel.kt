@@ -14,13 +14,17 @@ import com.tirex.aichatui.model.AiModel
 import com.tirex.aichatui.model.BubbleStyle
 import com.tirex.aichatui.model.Chat
 import com.tirex.aichatui.model.Message
+import com.tirex.aichatui.model.Provider
 import com.tirex.aichatui.model.Role
 import com.tirex.aichatui.model.TextSizeOption
 import com.tirex.aichatui.model.ThemeMode
 import com.tirex.aichatui.model.aiModels
 import com.tirex.aichatui.model.sampleChats
+import com.tirex.aichatui.net.AiResult
+import com.tirex.aichatui.net.ClaudeClient
 import com.tirex.aichatui.net.GeminiClient
-import com.tirex.aichatui.net.GeminiResult
+import com.tirex.aichatui.net.OpenAiClient
+import com.tirex.aichatui.net.PollinationsClient
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -60,6 +64,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var apiKey by mutableStateOf(prefs.getString(KEY_API, "").orEmpty())
         private set
 
+    var openAiKey by mutableStateOf(prefs.getString(KEY_API_OPENAI, "").orEmpty())
+        private set
+
+    var claudeKey by mutableStateOf(prefs.getString(KEY_API_CLAUDE, "").orEmpty())
+        private set
+
     var typingChatId by mutableStateOf<Long?>(null)
         private set
 
@@ -87,7 +97,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val messages: List<Message> get() = activeChat?.messages.orEmpty()
     val isTyping: Boolean get() = typingChatId != null && typingChatId == activeChatId
     val isBusy: Boolean get() = typingChatId != null
-    val hasApiKey: Boolean get() = apiKey.isNotBlank()
+
+    fun hasKeyFor(provider: Provider): Boolean = when (provider) {
+        Provider.FREE -> true
+        Provider.GEMINI -> apiKey.isNotBlank()
+        Provider.OPENAI -> openAiKey.isNotBlank()
+        Provider.CLAUDE -> claudeKey.isNotBlank()
+    }
+
+    fun keyFor(provider: Provider): String = when (provider) {
+        Provider.FREE -> ""
+        Provider.GEMINI -> apiKey
+        Provider.OPENAI -> openAiKey
+        Provider.CLAUDE -> claudeKey
+    }
+
+    val canChat: Boolean get() = hasKeyFor(model.provider)
+
+    val statusLabel: String
+        get() = when {
+            model.provider == Provider.FREE -> "бесплатно • без ключа"
+            canChat -> "онлайн • ${model.provider.label}"
+            else -> "нужен ключ ${model.provider.label}"
+        }
 
     fun newChat() {
         activeChatId = null
@@ -151,6 +183,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putString(KEY_API, clean).apply()
     }
 
+    fun updateOpenAiKey(value: String) {
+        val clean = value.trim()
+        openAiKey = clean
+        prefs.edit().putString(KEY_API_OPENAI, clean).apply()
+    }
+
+    fun updateClaudeKey(value: String) {
+        val clean = value.trim()
+        claudeKey = clean
+        prefs.edit().putString(KEY_API_CLAUDE, clean).apply()
+    }
+
     fun sendMessage(raw: String) {
         val text = raw.trim()
         if (text.isEmpty() || isBusy) return
@@ -188,23 +232,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val history = chats.firstOrNull { it.id == chatId }?.messages.orEmpty()
-        val key = apiKey
         val chosenModel = model
+        val provider = chosenModel.provider
+        val key = keyFor(provider)
 
         typingChatId = chatId
         viewModelScope.launch {
-            val reply = if (key.isBlank()) {
-                NO_KEY_REPLY
+            val reply = if (!hasKeyFor(provider)) {
+                missingKeyReply(provider)
             } else {
-                when (val result = GeminiClient.generateContent(key, chosenModel.id, history)) {
-                    is GeminiResult.Success -> result.text
-                    is GeminiResult.Error -> "Не получилось получить ответ Gemini: ${result.message}"
+                val result = when (provider) {
+                    Provider.FREE -> PollinationsClient.generateContent(chosenModel.id, history)
+                    Provider.GEMINI -> GeminiClient.generateContent(key, chosenModel.id, history)
+                    Provider.OPENAI -> OpenAiClient.generateContent(key, chosenModel.id, history)
+                    Provider.CLAUDE -> ClaudeClient.generateContent(key, chosenModel.id, history)
+                }
+                when (result) {
+                    is AiResult.Success -> result.text
+                    is AiResult.Error -> "Не получилось получить ответ ${provider.label}: ${result.message}"
                 }
             }
             val replyMillis = System.currentTimeMillis()
             updateChat(chatId) { chat ->
                 chat.copy(
-                    messages = chat.messages + Message(nextId++, Role.ASSISTANT, reply, nowTime()),
+                    messages = chat.messages + Message(
+                        id = nextId++,
+                        role = Role.ASSISTANT,
+                        text = reply,
+                        time = nowTime(),
+                        model = chosenModel.name,
+                    ),
                     preview = reply.lineSequence().firstOrNull().orEmpty().take(72),
                     updatedAt = nowTime(),
                     group = groupLabel(replyMillis),
@@ -213,6 +270,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (typingChatId == chatId) typingChatId = null
         }
+    }
+
+    private fun missingKeyReply(provider: Provider): String = when (provider) {
+        Provider.GEMINI ->
+            "API-ключ Gemini не задан. Открой «Настройки» → «API-ключи», вставь ключ из Google AI Studio " +
+                "(aistudio.google.com/apikey) — или выбери бесплатную Aura Free."
+        Provider.OPENAI ->
+            "API-ключ ChatGPT (OpenAI) не задан. Открой «Настройки» → «API-ключи», вставь ключ с " +
+                "platform.openai.com/api-keys — или выбери бесплатную Aura Free."
+        Provider.CLAUDE ->
+            "API-ключ Claude (Anthropic) не задан. Открой «Настройки» → «API-ключи», вставь ключ из " +
+                "console.anthropic.com — или выбери бесплатную Aura Free."
+        Provider.FREE -> "Бесплатная модель временно недоступна. Попробуй позже."
     }
 
     private fun updateChat(id: Long, transform: (Chat) -> Chat) {
@@ -247,7 +317,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadModel(): AiModel {
-        val savedId = prefs.getString(KEY_MODEL, null)
+        val savedId = prefs.getString(KEY_MODEL, null) ?: return aiModels.first()
         return aiModels.firstOrNull { it.id == savedId } ?: aiModels.first()
     }
 
@@ -259,6 +329,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val PREFS_NAME = "aura_prefs"
         private const val KEY_API = "gemini_api_key"
+        private const val KEY_API_OPENAI = "openai_api_key"
+        private const val KEY_API_CLAUDE = "claude_api_key"
         private const val KEY_MODEL = "selected_model"
         private const val KEY_CHATS = "chats_json"
         private const val KEY_THEME = "theme_mode"
@@ -267,8 +339,5 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_TEXT_SIZE = "chat_text_size"
         private const val KEY_BUBBLE_STYLE = "bubble_style"
         private const val KEY_SHOW_TIME = "show_timestamps"
-        private const val NO_KEY_REPLY =
-            "API-ключ Gemini не задан. Открой «Настройки», вставь ключ из Google AI Studio " +
-                "(aistudio.google.com/apikey) и нажми «Сохранить» — после этого я смогу отвечать."
     }
 }

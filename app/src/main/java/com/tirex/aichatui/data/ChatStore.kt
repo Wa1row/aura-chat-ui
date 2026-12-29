@@ -13,13 +13,13 @@ object ChatStore {
         chats.forEach { chat ->
             val messages = JSONArray()
             chat.messages.forEach { message ->
-                messages.put(
-                    JSONObject()
-                        .put("id", message.id)
-                        .put("role", message.role.name)
-                        .put("text", message.text)
-                        .put("time", message.time),
-                )
+                val encoded = JSONObject()
+                    .put("id", message.id)
+                    .put("role", message.role.name)
+                    .put("text", message.text)
+                    .put("time", message.time)
+                message.model?.let { encoded.put("model", it) }
+                messages.put(encoded)
             }
             array.put(
                 JSONObject()
@@ -55,6 +55,7 @@ object ChatStore {
                                     role = role,
                                     text = item.optString("text", ""),
                                     time = item.optString("time", ""),
+                                    model = item.optString("model", "").takeIf { it.isNotBlank() },
                                 ),
                             )
                         }

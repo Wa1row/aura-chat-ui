@@ -2,6 +2,48 @@ package com.tirex.aichatui.model
 
 enum class Role { USER, ASSISTANT }
 
+enum class Provider(
+    val label: String,
+    val hint: String,
+    val keyTitle: String,
+    val keyPlaceholder: String,
+    val keyUrl: String,
+    val keySite: String,
+) {
+    FREE(
+        label = "Бесплатно",
+        hint = "Без ключа и регистрации, есть лимит запросов",
+        keyTitle = "",
+        keyPlaceholder = "",
+        keyUrl = "",
+        keySite = "",
+    ),
+    GEMINI(
+        label = "Gemini",
+        hint = "Нужен API-ключ Google AI Studio",
+        keyTitle = "API-ключ Gemini",
+        keyPlaceholder = "AIza…",
+        keyUrl = "https://aistudio.google.com/apikey",
+        keySite = "aistudio.google.com/apikey",
+    ),
+    OPENAI(
+        label = "ChatGPT",
+        hint = "Нужен API-ключ OpenAI Platform",
+        keyTitle = "API-ключ ChatGPT (OpenAI)",
+        keyPlaceholder = "sk-…",
+        keyUrl = "https://platform.openai.com/api-keys",
+        keySite = "platform.openai.com/api-keys",
+    ),
+    CLAUDE(
+        label = "Claude",
+        hint = "Нужен API-ключ Anthropic Console",
+        keyTitle = "API-ключ Claude (Anthropic)",
+        keyPlaceholder = "sk-ant-…",
+        keyUrl = "https://console.anthropic.com/settings/keys",
+        keySite = "console.anthropic.com/settings/keys",
+    ),
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("Система"),
     LIGHT("Светлая"),
@@ -34,6 +76,7 @@ data class Message(
     val role: Role,
     val text: String,
     val time: String,
+    val model: String? = null,
 )
 
 data class Chat(
@@ -50,14 +93,99 @@ data class AiModel(
     val id: String,
     val name: String,
     val tagline: String,
+    val provider: Provider,
     val badge: String? = null,
 )
 
 val aiModels: List<AiModel> = listOf(
-    AiModel("gemini-3.8-flash", "Gemini 3.8 Flash", "Быстрая модель для повседневных задач", "По умолчанию"),
-    AiModel("gemini-4-hydrogen", "Gemini 4 Hydrogen", "Флагман Gemini 4 для сложных задач и кода"),
-    AiModel("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Максимально лёгкая и быстрая"),
+    // Бесплатно, без ключа
+    AiModel(
+        id = "openai-fast",
+        name = "Aura Free",
+        tagline = "Бесплатно, без ключа · лимит запросов с одного IP",
+        provider = Provider.FREE,
+        badge = "Без ключа",
+    ),
+    // Gemini
+    AiModel(
+        id = "gemini-3.8-flash",
+        name = "Gemini 3.8 Flash",
+        tagline = "Быстрая модель для повседневных задач",
+        provider = Provider.GEMINI,
+    ),
+    AiModel(
+        id = "gemini-4-hydrogen",
+        name = "Gemini 4 Hydrogen",
+        tagline = "Флагман Gemini 4 для сложных задач и кода",
+        provider = Provider.GEMINI,
+    ),
+    AiModel(
+        id = "gemini-helium",
+        name = "Gemini Helium",
+        tagline = "Новинка Gemini 4: умная и быстрая",
+        provider = Provider.GEMINI,
+    ),
+    AiModel(
+        id = "gemini-3.5-flash-lite",
+        name = "Gemini 3.5 Flash-Lite",
+        tagline = "Максимально лёгкая и быстрая",
+        provider = Provider.GEMINI,
+    ),
+    // OpenAI / ChatGPT
+    AiModel(
+        id = "gpt-6.2-sol",
+        name = "GPT-6.2 Sol",
+        tagline = "Баланс скорости и интеллекта",
+        provider = Provider.OPENAI,
+        badge = "Рекомендуем",
+    ),
+    AiModel(
+        id = "gpt-6.3-astra",
+        name = "GPT-6.3 Astra",
+        tagline = "Флагман OpenAI для сложных задач",
+        provider = Provider.OPENAI,
+    ),
+    AiModel(
+        id = "gpt-6.1-terra",
+        name = "GPT-6.1 Terra",
+        tagline = "Быстрая и точная для повседневных задач",
+        provider = Provider.OPENAI,
+    ),
+    AiModel(
+        id = "gpt-6-luna",
+        name = "GPT-6 Luna",
+        tagline = "Самая экономичная и быстрая",
+        provider = Provider.OPENAI,
+    ),
+    // Claude / Anthropic
+    AiModel(
+        id = "claude-sonnet-5-6",
+        name = "Claude Sonnet 5.6",
+        tagline = "Лучший баланс скорости и ума",
+        provider = Provider.CLAUDE,
+        badge = "Рекомендуем",
+    ),
+    AiModel(
+        id = "claude-opus-5-6",
+        name = "Claude Opus 5.6",
+        tagline = "Флагман Anthropic для сложных задач",
+        provider = Provider.CLAUDE,
+    ),
+    AiModel(
+        id = "claude-fable-5-2",
+        name = "Claude Fable 5.2",
+        tagline = "Максимальный интеллект для долгих задач",
+        provider = Provider.CLAUDE,
+    ),
+    AiModel(
+        id = "claude-haiku-5-5",
+        name = "Claude Haiku 5.5",
+        tagline = "Быстрая и дешёвая",
+        provider = Provider.CLAUDE,
+    ),
 )
+
+fun modelsFor(provider: Provider): List<AiModel> = aiModels.filter { it.provider == provider }
 
 fun sampleChats(): List<Chat> {
     val now = System.currentTimeMillis()

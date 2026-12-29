@@ -86,7 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tirex.aichatui.ChatViewModel
 import com.tirex.aichatui.model.Message
+import com.tirex.aichatui.model.Provider
 import com.tirex.aichatui.model.Role
+import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,7 +142,7 @@ fun ChatScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (vm.hasApiKey) "онлайн • Gemini" else "демо • добавь ключ",
+                                text = vm.statusLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -179,7 +181,9 @@ fun ChatScreen(
     ) { inner ->
         if (messages.isEmpty()) {
             WelcomeContent(
-                hasApiKey = vm.hasApiKey,
+                modelName = vm.model.name,
+                provider = vm.model.provider,
+                ready = vm.canChat,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(inner),
@@ -222,11 +226,19 @@ private data class Suggestion(
 
 @Composable
 private fun WelcomeContent(
-    hasApiKey: Boolean,
+    modelName: String,
+    provider: Provider,
+    ready: Boolean,
     modifier: Modifier = Modifier,
     onSuggestion: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val serviceNote = when {
+        provider == Provider.FREE -> "Aura Free: бесплатно и без ключа, есть лимит запросов."
+        ready -> "Отвечает $modelName (${provider.label})."
+        else -> "Нужен API-ключ ${provider.label}: добавь его в настройках или выбери бесплатную Aura Free."
+    }
     val suggestions = listOf(
         Suggestion("Придумай идею для Material You дизайна", Icons.Rounded.Palette, colors.primaryContainer, colors.onPrimaryContainer),
         Suggestion("Напиши пример кода на Kotlin", Icons.Rounded.Code, colors.secondaryContainer, colors.onSecondaryContainer),
@@ -265,7 +277,7 @@ private fun WelcomeContent(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Я Aura — AI-ассистент на базе Gemini. Спросите что угодно или выберите подсказку ниже.",
+                text = "Я Aura — AI-ассистент. Спросите что угодно или выберите подсказку ниже.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -316,15 +328,18 @@ private fun WelcomeContent(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                text = if (hasApiKey) {
-                    "Ответы генерирует Google Gemini."
-                } else {
-                    "Добавьте API-ключ Gemini в настройках, чтобы общаться с моделью."
-                },
+                text = serviceNote,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(10.dp))
+            TextButton(onClick = { openUrl(context, CREATOR_TELEGRAM_URL) }) {
+                Text(
+                    text = "Создатель: $CREATOR_TELEGRAM_HANDLE",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
 }
@@ -394,8 +409,9 @@ private fun MessageRow(
                             MessageContent(message.text, textScale)
                         }
                     }
+                    val label = message.model ?: modelName
                     Text(
-                        text = if (showTime) "$modelName • ${message.time}" else modelName,
+                        text = if (showTime) "$label • ${message.time}" else label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, start = 6.dp),
