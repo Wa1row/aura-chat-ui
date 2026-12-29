@@ -1,10 +1,12 @@
 package com.tirex.aichatui
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tirex.aichatui.model.AiModel
 import com.tirex.aichatui.model.Chat
@@ -13,13 +15,16 @@ import com.tirex.aichatui.model.Role
 import com.tirex.aichatui.model.ThemeMode
 import com.tirex.aichatui.model.aiModels
 import com.tirex.aichatui.model.sampleChats
+import com.tirex.aichatui.net.GeminiClient
+import com.tirex.aichatui.net.GeminiResult
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class ChatViewModel : ViewModel() {
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     val chats = mutableStateListOf<Chat>().apply { addAll(sampleChats()) }
 
@@ -35,6 +40,9 @@ class ChatViewModel : ViewModel() {
     var dynamicColor by mutableStateOf(true)
         private set
 
+    var apiKey by mutableStateOf(prefs.getString(KEY_API, "").orEmpty())
+        private set
+
     var typingChatId by mutableStateOf<Long?>(null)
         private set
 
@@ -44,6 +52,7 @@ class ChatViewModel : ViewModel() {
     val messages: List<Message> get() = activeChat?.messages.orEmpty()
     val isTyping: Boolean get() = typingChatId != null && typingChatId == activeChatId
     val isBusy: Boolean get() = typingChatId != null
+    val hasApiKey: Boolean get() = apiKey.isNotBlank()
 
     fun newChat() {
         activeChatId = null
@@ -68,6 +77,12 @@ class ChatViewModel : ViewModel() {
 
     fun updateDynamicColor(enabled: Boolean) {
         dynamicColor = enabled
+    }
+
+    fun updateApiKey(value: String) {
+        val clean = value.trim()
+        apiKey = clean
+        prefs.edit().putString(KEY_API, clean).apply()
     }
 
     fun sendMessage(raw: String) {
@@ -102,11 +117,20 @@ class ChatViewModel : ViewModel() {
             }
         }
 
-        typingChatId = chatId
+        val history = chats.firstOrNull { it.id == chatId }?.messages.orEmpty()
+        val key = apiKey
         val chosenModel = model
+
+        typingChatId = chatId
         viewModelScope.launch {
-            delay(1200)
-            val reply = demoReply(text, chosenModel)
+            val reply = if (key.isBlank()) {
+                NO_KEY_REPLY
+            } else {
+                when (val result = GeminiClient.generateContent(key, chosenModel.id, history)) {
+                    is GeminiResult.Success -> result.text
+                    is GeminiResult.Error -> "Не получилось получить ответ Gemini: ${result.message}"
+                }
+            }
             updateChat(chatId) { chat ->
                 chat.copy(
                     messages = chat.messages + Message(nextId++, Role.ASSISTANT, reply, nowTime()),
@@ -131,24 +155,11 @@ class ChatViewModel : ViewModel() {
 
     private fun nowTime(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
-    private fun demoReply(prompt: String, chosen: AiModel): String {
-        val q = prompt.lowercase()
-        return when {
-            q.startsWith("привет") || q.startsWith("здравств") ||
-                q.startsWith("hi") || q.startsWith("hello") ->
-                "Привет! Я Aura — демо-интерфейс будущего AI-чата. Напиши вопрос, и я покажу, как выглядит ответ. Сейчас выбрана модель ${chosen.name}."
-
-            "kotlin" in q || "compose" in q || "код" in q ->
-                "Держи небольшой пример на Kotlin:\n\n```kotlin\n@Composable\nfun Greeting(name: String) {\n    Surface(\n        shape = RoundedCornerShape(24.dp),\n        color = MaterialTheme.colorScheme.primaryContainer,\n    ) {\n        Text(\n            text = \"Привет, \" + name,\n            modifier = Modifier.padding(16.dp),\n        )\n    }\n}\n```\n\nЭто демо-ответ: позже здесь будет вызов реальной модели ${chosen.name}."
-
-            "flow" in q ->
-                "Flow — холодный поток: код внутри выполняется только при подписке. StateFlow — горячий: хранит последнее состояние и сразу отдаёт его новым подписчикам.\n\n• Flow — для разовых запросов: сеть, база.\n• StateFlow — для UI-состояния.\n• SharedFlow — для событий без стартового значения.\n\nВ демо-режиме ответы заготовлены, реальная модель появится позже."
-
-            "план" in q || "учёб" in q || "учеб" in q || "android" in q ->
-                "Примерный план на 4 недели:\n\n1. Kotlin: синтаксис, классы, лямбды.\n2. Coroutines и Flow.\n3. Jetpack Compose: состояние, списки, навигация.\n4. Room, Retrofit, ViewModel и первое приложение.\n\nКаждый день — 1–2 часа практики, в конце недели — маленький проект."
-
-            else ->
-                "Это демо-режим интерфейса: настоящая модель пока не подключена. Ты написал: «$prompt».\n\nКогда подключишь backend, сюда будет приходить ответ выбранной модели (${chosen.name}). Пока можно проверить пузыри, код-блоки, анимацию печати и историю чатов."
-        }
+    companion object {
+        private const val PREFS_NAME = "aura_prefs"
+        private const val KEY_API = "gemini_api_key"
+        private const val NO_KEY_REPLY =
+            "API-ключ Gemini не задан. Открой «Настройки», вставь ключ из Google AI Studio " +
+                "(aistudio.google.com/apikey) и нажми «Сохранить» — после этого я смогу отвечать."
     }
 }

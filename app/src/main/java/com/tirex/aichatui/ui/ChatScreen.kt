@@ -137,7 +137,7 @@ fun ChatScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "онлайн • демо",
+                                text = if (vm.hasApiKey) "онлайн • Gemini" else "демо • добавь ключ",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -175,6 +175,7 @@ fun ChatScreen(
     ) { inner ->
         if (messages.isEmpty()) {
             WelcomeContent(
+                hasApiKey = vm.hasApiKey,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(inner),
@@ -211,6 +212,7 @@ private data class Suggestion(
 
 @Composable
 private fun WelcomeContent(
+    hasApiKey: Boolean,
     modifier: Modifier = Modifier,
     onSuggestion: (String) -> Unit,
 ) {
@@ -253,7 +255,7 @@ private fun WelcomeContent(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Я Aura — ваш будущий AI-ассистент. Спросите что угодно или выберите подсказку ниже.",
+                text = "Я Aura — AI-ассистент на базе Gemini. Спросите что угодно или выберите подсказку ниже.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -304,7 +306,11 @@ private fun WelcomeContent(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "Демо-режим: ответы заготовлены локально, без сети.",
+                text = if (hasApiKey) {
+                    "Ответы генерирует Google Gemini."
+                } else {
+                    "Добавьте API-ключ Gemini в настройках, чтобы общаться с моделью."
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

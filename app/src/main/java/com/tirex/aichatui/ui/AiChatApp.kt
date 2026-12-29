@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubble
@@ -27,6 +29,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -39,6 +44,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -46,6 +52,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +64,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -121,8 +132,10 @@ fun AuraApp(vm: ChatViewModel = viewModel()) {
             SettingsSheet(
                 themeMode = vm.themeMode,
                 dynamicColor = vm.dynamicColor,
+                apiKey = vm.apiKey,
                 onThemeMode = vm::updateThemeMode,
                 onDynamicColor = vm::updateDynamicColor,
+                onSaveApiKey = vm::updateApiKey,
                 onDismiss = { showSettings = false },
             )
         }
@@ -305,7 +318,7 @@ private fun ModelsSheet(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Пока это демо: ответы заготовлены локально.",
+                text = "Модели Google Gemini. API-ключ указывается в настройках.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -382,11 +395,22 @@ private fun ModelsSheet(
 private fun SettingsSheet(
     themeMode: ThemeMode,
     dynamicColor: Boolean,
+    apiKey: String,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
+    onSaveApiKey: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    var keyDraft by remember(apiKey) { mutableStateOf(apiKey) }
+    var keyVisible by remember { mutableStateOf(false) }
+    val saveKey = {
+        val trimmed = keyDraft.trim()
+        if (trimmed.isNotEmpty()) {
+            onSaveApiKey(trimmed)
+            keyVisible = false
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -467,31 +491,93 @@ private fun SettingsSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "GEMINI API",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "Это демо-интерфейс",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("API-ключ Gemini") },
+                        placeholder = { Text("AIza…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        visualTransformation = if (keyVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { saveKey() }),
+                        trailingIcon = {
+                            IconButton(onClick = { keyVisible = !keyVisible }) {
+                                Icon(
+                                    imageVector = if (keyVisible) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = if (keyVisible) "Скрыть ключ" else "Показать ключ",
+                                )
+                            }
+                        },
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { saveKey() },
+                            enabled = keyDraft.isNotBlank() && keyDraft.trim() != apiKey,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text("Сохранить")
+                        }
+                        TextButton(
+                            onClick = {
+                                keyVisible = false
+                                keyDraft = ""
+                                onSaveApiKey("")
+                            },
+                            enabled = apiKey.isNotBlank() || keyDraft.isNotBlank(),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text("Удалить")
+                        }
+                    }
                     Text(
-                        text = "Ответы ИИ заготовлены локально. Когда подключишь backend, здесь появится выбор провайдера и API-ключ.",
+                        text = when {
+                            apiKey.isNotBlank() && keyDraft.trim() == apiKey ->
+                                "Ключ сохранён. Можно общаться в чате."
+                            apiKey.isNotBlank() ->
+                                "Введён новый ключ — нажми «Сохранить»."
+                            else ->
+                                "Вставь ключ из Google AI Studio (aistudio.google.com/apikey). Он хранится только на этом устройстве."
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Aura • версия 1.0.0 • Compose Material 3",
+                text = "Aura • версия 1.1.0 • Gemini API",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -32,9 +32,9 @@ data class AiModel(
 )
 
 val aiModels: List<AiModel> = listOf(
-    AiModel("flash", "Aura Flash", "Быстрая модель для повседневных задач", "По умолчанию"),
-    AiModel("pro", "Aura Pro", "Глубокие ответы и сложный код"),
-    AiModel("mini", "Aura Mini", "Максимально лёгкая и быстрая"),
+    AiModel("gemini-3.8-flash", "Gemini 3.8 Flash", "Быстрая модель для повседневных задач", "По умолчанию"),
+    AiModel("gemini-4-hydrogen", "Gemini 4 Hydrogen", "Флагман Gemini 4 для сложных задач и кода"),
+    AiModel("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Максимально лёгкая и быстрая"),
 )
 
 fun sampleChats(): List<Chat> = listOf(
