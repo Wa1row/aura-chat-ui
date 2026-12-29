@@ -99,6 +99,9 @@ fun ChatScreen(
     val messages = vm.messages
     val typing = vm.isTyping
     val listState = rememberLazyListState()
+    val textScale = vm.textSizeOption.scale
+    val bubbleCorner = vm.bubbleStyle.cornerDp
+    val showTime = vm.showTimestamps
 
     LaunchedEffect(messages.size, typing) {
         val count = messages.size + if (typing) 1 else 0
@@ -169,6 +172,7 @@ fun ChatScreen(
         bottomBar = {
             ChatInputBar(
                 enabled = !vm.isBusy,
+                textScale = textScale,
                 onSend = { vm.sendMessage(it) },
             )
         },
@@ -191,11 +195,17 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(messages, key = { it.id }) { message ->
-                    MessageRow(message = message, modelName = vm.model.name)
+                    MessageRow(
+                        message = message,
+                        modelName = vm.model.name,
+                        textScale = textScale,
+                        bubbleCornerDp = bubbleCorner,
+                        showTime = showTime,
+                    )
                 }
                 if (typing) {
                     item(key = "typing") {
-                        TypingRow()
+                        TypingRow(bubbleCornerDp = bubbleCorner)
                     }
                 }
             }
@@ -320,7 +330,15 @@ private fun WelcomeContent(
 }
 
 @Composable
-private fun MessageRow(message: Message, modelName: String) {
+private fun MessageRow(
+    message: Message,
+    modelName: String,
+    textScale: Float,
+    bubbleCornerDp: Int,
+    showTime: Boolean,
+) {
+    val big = bubbleCornerDp.dp
+    val small = (bubbleCornerDp / 3).coerceAtLeast(4).dp
     when (message.role) {
         Role.USER -> {
             Column(
@@ -330,23 +348,28 @@ private fun MessageRow(message: Message, modelName: String) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 6.dp),
+                    shape = RoundedCornerShape(topStart = big, topEnd = big, bottomStart = big, bottomEnd = small),
                     modifier = Modifier.widthIn(max = 320.dp),
                 ) {
                     SelectionContainer {
                         Text(
                             text = message.text,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize * textScale,
+                                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * textScale,
+                            ),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
                         )
                     }
                 }
-                Text(
-                    text = message.time,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, end = 6.dp),
-                )
+                if (showTime) {
+                    Text(
+                        text = message.time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, end = 6.dp),
+                    )
+                }
             }
         }
 
@@ -361,18 +384,18 @@ private fun MessageRow(message: Message, modelName: String) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+                        shape = RoundedCornerShape(topStart = small, topEnd = big, bottomEnd = big, bottomStart = big),
                         modifier = Modifier.widthIn(max = 360.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MessageContent(message.text)
+                            MessageContent(message.text, textScale)
                         }
                     }
                     Text(
-                        text = "$modelName • ${message.time}",
+                        text = if (showTime) "$modelName • ${message.time}" else modelName,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, start = 6.dp),
@@ -384,7 +407,7 @@ private fun MessageRow(message: Message, modelName: String) {
 }
 
 @Composable
-private fun MessageContent(text: String) {
+private fun MessageContent(text: String, textScale: Float) {
     val parts = remember(text) { text.split("```") }
     parts.forEachIndexed { index, part ->
         if (index % 2 == 1) {
@@ -399,8 +422,8 @@ private fun MessageContent(text: String) {
                     text = code,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 13.sp * textScale,
+                        lineHeight = 19.sp * textScale,
                     ),
                     modifier = Modifier
                         .horizontalScroll(rememberScrollState())
@@ -411,7 +434,10 @@ private fun MessageContent(text: String) {
             SelectionContainer {
                 Text(
                     text = part.trim(),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize * textScale,
+                        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * textScale,
+                    ),
                 )
             }
         }
@@ -437,7 +463,9 @@ private fun AssistantAvatar() {
 }
 
 @Composable
-private fun TypingRow() {
+private fun TypingRow(bubbleCornerDp: Int = 24) {
+    val big = bubbleCornerDp.dp
+    val small = (bubbleCornerDp / 3).coerceAtLeast(4).dp
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -446,7 +474,7 @@ private fun TypingRow() {
         AssistantAvatar()
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp),
+            shape = RoundedCornerShape(topStart = small, topEnd = big, bottomEnd = big, bottomStart = big),
         ) {
             TypingDots()
         }
@@ -485,6 +513,7 @@ private fun TypingDots() {
 @Composable
 private fun ChatInputBar(
     enabled: Boolean,
+    textScale: Float,
     onSend: (String) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -529,6 +558,10 @@ private fun ChatInputBar(
                 placeholder = { Text("Спросите что-нибудь…") },
                 shape = RoundedCornerShape(26.dp),
                 maxLines = 5,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = MaterialTheme.typography.bodyLarge.fontSize * textScale,
+                    lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * textScale,
+                ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
